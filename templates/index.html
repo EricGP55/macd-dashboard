@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MACD 6/13 Dashboard</title>
+  <style>
+    body{font-family:Arial,Helvetica,sans-serif;background:#0f1724;color:#e6eef8;margin:0;padding:20px}
+    h1{margin:0 0 10px 0;font-size:22px}
+    .controls{margin-bottom:20px;display:flex;flex-wrap:wrap;gap:10px}
+    input,select,button{padding:8px 10px;border-radius:6px;border:1px solid #333;background:#1e293b;color:#fff}
+    button{cursor:pointer;background:#7c3aed;border:none}
+    table{width:100%;border-collapse:collapse;margin-top:10px}
+    th,td{padding:10px;border-bottom:1px solid #334155;text-align:left}
+    th{font-size:12px;text-transform:uppercase;color:#94a3b8}
+    tr:hover{background:#1e293b}
+    .up{color:#10b981;font-weight:bold}
+    .dn{color:#ef4444;font-weight:bold}
+    a{color:inherit;text-decoration:none}
+    a:hover{text-decoration:underline}
+  </style>
+</head>
+<body>
+  <h1>MACD 6/13 — Empresas importantes</h1>
+  <div class="controls">
+    <input id="filterText" placeholder="Filtrar por símbolo o nombre" />
+    <select id="sortField">
+      <option value="macd">Ordenar por MACD</option>
+      <option value="histogram">Ordenar por Histograma</option>
+    </select>
+    <select id="sortDir">
+      <option value="desc">Mayor a menor</option>
+      <option value="asc">Menor a mayor</option>
+    </select>
+    <select id="limit">
+      <option value="10">10</option>
+      <option value="25">25</option>
+      <option value="50">50</option>
+    </select>
+    <button id="refreshBtn">Refrescar</button>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>Símbolo</th>
+        <th>Empresa</th>
+        <th>Fecha</th>
+        <th>MACD</th>
+        <th>Signal</th>
+        <th>Histograma</th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+
+  <script>
+    const $tbody = document.getElementById('tbody');
+    const $filter = document.getElementById('filterText');
+    const $sortField = document.getElementById('sortField');
+    const $sortDir = document.getElementById('sortDir');
+    const $limit = document.getElementById('limit');
+    const $refresh = document.getElementById('refreshBtn');
+
+    let currentData = [];
+
+    function formatDate(ts){
+      const d = new Date(ts);
+      return d.toLocaleDateString('es-ES');
+    }
+
+    function render(){
+      const q = $filter.value.toLowerCase();
+      const field = $sortField.value;
+      const dir = $sortDir.value;
+      const lim = Number($limit.value);
+
+      let data = currentData;
+      if(q){
+        data = data.filter(r => r.symbol.toLowerCase().includes(q) || r.name.toLowerCase().includes(q));
+      }
+      data = data.sort((a,b)=>{
+        const av = (field==='macd')?a.value.macd:a.value.histogram;
+        const bv = (field==='macd')?b.value.macd:b.value.histogram;
+        return dir==='asc'? av-bv : bv-av;
+      }).slice(0,lim);
+
+      $tbody.innerHTML = '';
+      for(const r of data){
+        const tradingviewUrl = `https://www.tradingview.com/chart/?symbol=NASDAQ%3A${encodeURIComponent(r.symbol)}`;
+        const row = document.createElement('tr');
+        row.innerHTML = `
+          <td><a href="${tradingviewUrl}" target="_blank"><b>${r.symbol}</b></a></td>
+          <td><a href="${tradingviewUrl}" target="_blank">${r.name}</a></td>
+          <td>${formatDate(r.timestamp)}</td>
+          <td>${r.value.macd}</td>
+          <td>${r.value.signal}</td>
+          <td class="${r.value.histogram>=0?'up':'dn'}">${r.value.histogram}</td>`;
+        $tbody.appendChild(row);
+      }
+    }
+
+    async function load(){
+      $refresh.textContent = 'Cargando...';
+      const res = await fetch('/api/macd');
+      const json = await res.json();
+      currentData = json.results;
+      render();
+      $refresh.textContent = 'Refrescar';
+    }
+
+    $filter.addEventListener('input',render);
+    $sortField.addEventListener('change',render);
+    $sortDir.addEventListener('change',render);
+    $limit.addEventListener('change',render);
+    $refresh.addEventListener('click',load);
+
+    load();
+  </script>
+</body>
+</html>
